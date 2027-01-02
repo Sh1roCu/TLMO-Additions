@@ -4,6 +4,7 @@ import cn.sh1rocu.tlmo_additions.api.event.EntityLeaveLevelEvent;
 import cn.sh1rocu.touhoulittlemaid.api.event.EntityJoinLevelEvent;
 import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
 import com.mastermarisa.maidbeacon.entity.ExtraRenderingEntity;
+import net.minecraft.server.TickTask;
 import net.minecraft.server.level.ServerLevel;
 
 public class MaidTracker {
@@ -23,7 +24,14 @@ public class MaidTracker {
             ServerLevel level = (ServerLevel) event.getLevel();
             level.getEntities().getAll().forEach(e -> {
                 if (e instanceof ExtraRenderingEntity extraRendering && extraRendering.getOwnerID() == maid.getId()) {
-                    extraRendering.discard();
+                    // Tracking callbacks can run while the section containing both entities is
+                    // being iterated. Queue this specific helper; execute() can run inline.
+                    var server = level.getServer();
+                    server.tell(new TickTask(server.getTickCount(), () -> {
+                        if (!extraRendering.isRemoved() && extraRendering.level() == level) {
+                            extraRendering.discard();
+                        }
+                    }));
                 }
             });
         }
